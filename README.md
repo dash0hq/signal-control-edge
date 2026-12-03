@@ -79,12 +79,16 @@ The same SBOMs are signed and attached to the images in the registry. To check t
 
 ```
 image=ghcr.io/dash0hq/signal-control-edge-collector   # or ghcr.io/dash0hq/edge-proxy
-digest=$(docker buildx imagetools inspect --raw "$image:<tag>" \
+version=<version>                                     # for example 1.2.3
+digest=$(docker buildx imagetools inspect --raw "$image:$version" \
   | jq -r '.manifests[] | select(.platform.os == "linux" and .platform.architecture == "arm64") | .digest')
 
 gh attestation verify "oci://$image@$digest" --bundle-from-oci --owner dash0hq \
-  --signer-workflow dash0hq/dash0/.github/workflows/signalcontrol-images.yaml \
+  --cert-identity-regex '^https://github\.com/dash0hq/dash0/\.github/workflows/signalcontrol-images\.yaml@refs/heads/release/sc/[0-9]+\.[0-9]+$' \
+  --source-ref "refs/heads/release/sc/${version%.*}" \
   --predicate-type https://cyclonedx.org/bom
 ```
+
+The command accepts only a signature made by the release build of that version: the image workflow running on the release branch `release/sc/<major>.<minor>`.
 
 `gh` reads the signature from the registry and calls no GitHub API, so you need no access to Dash0's repositories. It still refuses to start without a login: log in with any GitHub account, or set `GH_TOKEN` to any value. To print the verified SBOM, add `--format json | jq '.[0].verificationResult.statement.predicate'`.
