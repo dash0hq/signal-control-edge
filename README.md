@@ -70,3 +70,25 @@ It listens for collectors on port 8011 (gRPC) and serves internal admin and ppro
 ### Configuration
 
 The two pipelines are configured independently. Every setting also maps to an environment variable, for example `upstream.edgeSettings.address` maps to `UPSTREAM_EDGESETTINGS_ADDRESS`. The full config reference and the environment-variable table live in the SignalControl Edge docs.
+
+## Software bill of materials (SBOM)
+
+Each release from 1.7.0 on has a CycloneDX SBOM for each image and architecture. It lists the Go modules in the binary and, for images built on Alpine, the Alpine packages in the image. Download the SBOMs from the release on this page. Each file is named `<image>_<version>_linux_<arch>.cdx.json`.
+
+The same SBOMs are signed and attached to the images in the registry. To check that an SBOM belongs to the image you run, verify it with the [GitHub CLI](https://cli.github.com/). The signature covers one platform, so look up the digest of the platform you run first:
+
+```
+image=ghcr.io/dash0hq/signal-control-edge-collector   # or signal-control-collector, or edge-proxy
+version=<version>                                     # for example 1.7.0
+digest=$(docker buildx imagetools inspect --raw "$image:$version" \
+  | jq -r '.manifests[] | select(.platform.os == "linux" and .platform.architecture == "arm64") | .digest')
+
+gh attestation verify "oci://$image@$digest" --bundle-from-oci --owner dash0hq \
+  --cert-identity-regex '^https://github\.com/dash0hq/dash0/\.github/workflows/signalcontrol-images\.yaml@refs/heads/release/sc/[0-9]+\.[0-9]+$' \
+  --source-ref "refs/heads/release/sc/${version%.*}" \
+  --predicate-type https://cyclonedx.org/bom
+```
+
+The command accepts only a signature made by the release build of that version: the image workflow running on the release branch `release/sc/<major>.<minor>`.
+
+`gh` reads the signature from the registry and calls no GitHub API, so you need no access to Dash0's repositories. It still refuses to start without a login: log in with any GitHub account, or set `GH_TOKEN` to any value. To print the verified SBOM, add `--format json | jq '.[0].verificationResult.statement.predicate'`.
